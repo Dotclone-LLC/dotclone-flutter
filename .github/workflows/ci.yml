@@ -17,5 +17,5 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - name: Files changed during the build (should be none)
-        run: git status --porcelain
+        run: git status --porcelain && git diff
       - run: flutter pub publish --dry-run
