@@ -1,0 +1,26 @@
+name: dotclone
+description: Chat with your Dotclone AI agent from a Flutter app. A ready chat screen, plus a chat client to build your own.
+version: 0.1.0
+homepage: https://dotclone.com/pages/sdks/
+repository: https://github.com/Dotclone-LLC/dotclone-flutter
+issue_tracker: https://github.com/Dotclone-LLC/dotclone-flutter/issues
+topics:
+  - chat
+  - chatbot
+  - ai
+  - customer-support
+  - websocket
+
+environment:
+  sdk: ^3.5.0
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  web_socket_channel: ^3.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

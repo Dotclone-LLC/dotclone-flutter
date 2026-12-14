@@ -1,0 +1,31 @@
+name: Release to pub.dev
+
+# Runs when a version tag such as v0.1.1 is pushed. No token is stored in GitHub:
+# pub.dev trusts this workflow. Set up once on pub.dev > dotclone > Admin >
+# Automated publishing: GitHub Actions, repository Dotclone-LLC/dotclone-flutter,
+# tag pattern v{{version}}, and "Require GitHub Actions environment" = pub.dev.
+# (The very first version is uploaded by hand; pub.dev only allows this setup
+# once the package exists.)
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pub.dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1   # gets the pub.dev login token for this run
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - name: Check the tag matches pubspec.yaml
+        run: test "v$(grep '^version:' pubspec.yaml | awk '{print $2}')" = "$GITHUB_REF_NAME"
+      - run: flutter pub publish --force
