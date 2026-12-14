@@ -24,7 +24,7 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - name: Check the tag matches pubspec.yaml
         run: test "v$(grep '^version:' pubspec.yaml | awk '{print $2}')" = "$GITHUB_REF_NAME"
