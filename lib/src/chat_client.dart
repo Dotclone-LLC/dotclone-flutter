@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// The package version.
-const String dotcloneVersion = '0.1.0';
+const String dotcloneVersion = '0.2.0';
 
 /// The default chat server.
 const String defaultChatBaseUrl = 'wss://api.dotclone.com';

@@ -72,6 +72,63 @@ chat.dispose();
 
 If the connection drops, it reconnects and starts a **new** chat: the agent does not remember the earlier messages. A "New conversation" note is added to `messages` when this happens.
 
+## "Call me": the agent calls the user
+
+Turn it on for the agent in Dotclone: **agent > Global settings > Website call button**. Then:
+
+```dart
+// Chat and "Call me" in two tabs (just the chat while calls are off)
+showDotcloneChat(context, publicKey: 'pk_live_...', agentId: '123', withCalls: true);
+
+// Only the call form
+showDotcloneCall(context, publicKey: 'pk_live_...', agentId: '123');
+
+// As widgets in your own screens
+DotcloneSupportView(publicKey: 'pk_live_...', agentId: '123')
+DotcloneCallView(publicKey: 'pk_live_...', agentId: '123')
+```
+
+The user picks a country, types their number and ticks a box to agree to the call (the text is the one you set in Dotclone). So that nobody can make your agent call someone else's number, the person who answers confirms, the way you choose for the agent:
+
+- **Press 1 (default):** the call starts at once and asks them to press 1. If nobody does, it ends.
+- **SMS code:** a 6-digit code is texted first, and the call starts once it's typed in.
+
+To build your own form, use `DotcloneCall`:
+
+```dart
+final calls = DotcloneCall(publicKey: 'pk_live_...', agentId: '123');
+final config = await calls.getConfig();        // enabled, smsCode, consentText, countries, openNow
+final req = await calls.requestCall(phone: '0712345678', country: 'KE', consent: true);
+if (req.status == CallStatus.codeSent) await calls.verifyCode(req.requestId, code);
+calls.watch(req.requestId).listen((status) => print(status)); // calling, connected, failed...
+```
+
+Refusals throw `DotcloneCallException` with a `code` (`INVALID_NUMBER`, `COUNTRY_NOT_ALLOWED`, `CLOSED`, `TOO_MANY`, `WRONG_CODE`...) and a `message`.
+
+## Styling
+
+Every view takes a `theme`. Anything you leave out follows your app's `Theme`:
+
+```dart
+DotcloneChatView(
+  publicKey: 'pk_live_...',
+  agentId: '123',
+  theme: const DotcloneChatTheme(
+    color: Color(0xFF0E9F6E),          // buttons, your messages, tabs
+    onColor: Colors.white,
+    backgroundColor: Color(0xFF111418),
+    assistantBubbleColor: Color(0xFF1F2328),
+    assistantTextColor: Colors.white,
+    bubbleRadius: 6,
+    inputRadius: 8,
+    buttonRadius: 8,
+    textStyle: TextStyle(fontFamily: 'Inter', fontSize: 15),
+  ),
+)
+```
+
+Text: `labels: DotcloneChatLabels(...)` and `callLabels: DotcloneCallLabels(...)` to reword or translate.
+
 ## Good to know
 
 - **Limits:** 4,000 characters per message, 300 messages per chat, one message a second, and 30 new chats from one internet address every 10 minutes.
@@ -81,7 +138,7 @@ If the connection drops, it reconnects and starts a **new** chat: the agent does
 
 ## Other SDKs
 
-- Websites: `npm install @dotclone/chat-widget`
+- Websites: `npm install @dotclone/chat-widget` (the same chat and "Call me" for web pages)
 - Your server: `pip install dotclone` (Python) or `npm install @dotclone/node` (Node.js), with your secret key.
 
 ## License

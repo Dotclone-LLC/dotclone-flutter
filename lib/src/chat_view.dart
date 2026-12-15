@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'call_client.dart';
+import 'call_view.dart';
 import 'chat_client.dart';
+import 'theme.dart';
 
 /// Text shown by [DotcloneChatView]. Pass your own to translate it.
 @immutable
@@ -42,6 +45,7 @@ class DotcloneChatView extends StatefulWidget {
     this.customer,
     this.welcomeMessage,
     this.color,
+    this.theme = const DotcloneChatTheme(),
     this.labels = const DotcloneChatLabels(),
     this.baseUrl = defaultChatBaseUrl,
   }) : assert(chat != null || (publicKey != null && agentId != null),
@@ -57,8 +61,11 @@ class DotcloneChatView extends StatefulWidget {
   /// Shown first, before the agent's own greeting.
   final String? welcomeMessage;
 
-  /// Main color. Default: your app theme's primary color.
+  /// Main color. Default: [theme]'s color, then your app theme's primary color.
   final Color? color;
+
+  /// Colors, corners and text style.
+  final DotcloneChatTheme theme;
   final DotcloneChatLabels labels;
   final String baseUrl;
 
@@ -148,9 +155,7 @@ class _DotcloneChatViewState extends State<DotcloneChatView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = widget.color ?? theme.colorScheme.primary;
-    final onColor = ThemeData.estimateBrightnessForColor(color) == Brightness.dark ? Colors.white : Colors.black;
+    final t = (widget.color == null ? widget.theme : widget.theme.copyWith(color: widget.color)).resolve(context);
     final labels = widget.labels;
 
     if (_setupError != null) {
@@ -159,12 +164,12 @@ class _DotcloneChatViewState extends State<DotcloneChatView> {
 
     final items = <Widget>[
       if (widget.welcomeMessage != null && widget.welcomeMessage!.isNotEmpty)
-        _Bubble(text: widget.welcomeMessage!, mine: false, color: color, onColor: onColor),
+        _Bubble(text: widget.welcomeMessage!, mine: false, theme: t),
       for (final m in _chat.messages)
         if (m.role == ChatRole.note)
           _Note(text: m.content == 'New conversation' ? labels.newConversation : m.content)
         else
-          _Bubble(text: m.content, mine: m.role == ChatRole.user, color: color, onColor: onColor),
+          _Bubble(text: m.content, mine: m.role == ChatRole.user, theme: t),
       if (_chat.isTyping) _TypingDots(label: labels.typing),
     ];
 
@@ -183,14 +188,16 @@ class _DotcloneChatViewState extends State<DotcloneChatView> {
       bannerIsError = true;
     }
 
-    return Column(
+    return Material(
+      color: t.backgroundColor ?? Colors.transparent,
+      child: Column(
       children: [
         Expanded(
           child: Semantics(
             liveRegion: true,
             child: ListView(
               controller: _scroll,
-              padding: const EdgeInsets.all(16),
+              padding: t.padding,
               children: items,
             ),
           ),
@@ -223,7 +230,7 @@ class _DotcloneChatViewState extends State<DotcloneChatView> {
                       counterText: '',
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(t.inputRadius)),
                     ),
                   ),
                 ),
@@ -231,7 +238,7 @@ class _DotcloneChatViewState extends State<DotcloneChatView> {
                 IconButton.filled(
                   tooltip: labels.send,
                   onPressed: _chat.isWaiting || status != ChatStatus.ready ? null : _send,
-                  style: IconButton.styleFrom(backgroundColor: color, foregroundColor: onColor),
+                  style: IconButton.styleFrom(backgroundColor: t.color, foregroundColor: t.onColor),
                   icon: const Icon(Icons.send),
                 ),
               ],
@@ -239,6 +246,7 @@ class _DotcloneChatViewState extends State<DotcloneChatView> {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -252,45 +260,196 @@ Future<void> showDotcloneChat(
   ChatCustomer? customer,
   String? welcomeMessage,
   Color? color,
+  DotcloneChatTheme theme = const DotcloneChatTheme(),
   DotcloneChatLabels labels = const DotcloneChatLabels(),
+  bool withCalls = false,
+  DotcloneCallLabels callLabels = const DotcloneCallLabels(),
   String baseUrl = defaultChatBaseUrl,
 }) {
+  final th = color == null ? theme : theme.copyWith(color: color);
   return Navigator.of(context).push<void>(MaterialPageRoute(
     fullscreenDialog: true,
     builder: (context) {
-      final c = color ?? Theme.of(context).colorScheme.primary;
-      final onColor = ThemeData.estimateBrightnessForColor(c) == Brightness.dark ? Colors.white : Colors.black;
+      final t = th.resolve(context);
       return Scaffold(
         appBar: AppBar(
           title: Text(title ?? 'Chat with us'),
-          backgroundColor: c,
-          foregroundColor: onColor,
+          backgroundColor: t.color,
+          foregroundColor: t.onColor,
         ),
-        body: DotcloneChatView(
-          publicKey: publicKey,
-          agentId: agentId,
-          customer: customer,
-          welcomeMessage: welcomeMessage,
-          color: color,
-          labels: labels,
-          baseUrl: baseUrl,
-        ),
+        body: withCalls
+            ? DotcloneSupportView(
+                publicKey: publicKey,
+                agentId: agentId,
+                customer: customer,
+                welcomeMessage: welcomeMessage,
+                theme: th,
+                labels: labels,
+                callLabels: callLabels,
+                baseUrl: baseUrl,
+              )
+            : DotcloneChatView(
+                publicKey: publicKey,
+                agentId: agentId,
+                customer: customer,
+                welcomeMessage: welcomeMessage,
+                theme: th,
+                labels: labels,
+                baseUrl: baseUrl,
+              ),
       );
     },
   ));
 }
 
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.text, required this.mine, required this.color, required this.onColor});
+/// Chat and "Call me" in two tabs. The call tab shows only when the owner has
+/// turned on calls for the agent; otherwise this is just the chat. The chat
+/// connects only when its tab is shown.
+class DotcloneSupportView extends StatefulWidget {
+  const DotcloneSupportView({
+    super.key,
+    required this.publicKey,
+    required this.agentId,
+    this.customer,
+    this.welcomeMessage,
+    this.theme = const DotcloneChatTheme(),
+    this.labels = const DotcloneChatLabels(),
+    this.callLabels = const DotcloneCallLabels(),
+    this.chatTab = 'Chat',
+    this.callTab = 'Call me',
+    this.startWithCall = false,
+    this.baseUrl = defaultChatBaseUrl,
+    this.onCallStatus,
+  });
 
-  final String text;
-  final bool mine;
-  final Color color;
-  final Color onColor;
+  final String publicKey;
+  final Object agentId;
+  final ChatCustomer? customer;
+  final String? welcomeMessage;
+  final DotcloneChatTheme theme;
+  final DotcloneChatLabels labels;
+  final DotcloneCallLabels callLabels;
+  final String chatTab;
+  final String callTab;
+
+  /// Open on the call tab instead of the chat.
+  final bool startWithCall;
+  final String baseUrl;
+  final void Function(CallStatus status)? onCallStatus;
+
+  @override
+  State<DotcloneSupportView> createState() => _DotcloneSupportViewState();
+}
+
+class _DotcloneSupportViewState extends State<DotcloneSupportView> {
+  DotcloneCall? _calls;
+  CallConfig? _config;
+  bool _loaded = false;
+  late bool _onCall = widget.startWithCall;
+  bool _chatShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    try {
+      _calls = DotcloneCall(publicKey: widget.publicKey, agentId: widget.agentId, baseUrl: widget.baseUrl);
+      _calls!.getConfig().then((c) => c, onError: (Object _) => const CallConfig(enabled: false)).then((c) {
+        if (mounted) {
+          setState(() {
+            _config = c;
+            _loaded = true;
+          });
+        }
+      });
+    } on DotcloneChatException {
+      _loaded = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _calls?.close();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final t = widget.theme.resolve(context);
+    final callsOn = _config?.enabled == true && _config!.countries.isNotEmpty;
+    if (!_loaded && _onCall) return const Center(child: CircularProgressIndicator());
+    final showCall = callsOn && _onCall;
+
+    final chat = DotcloneChatView(
+      publicKey: widget.publicKey,
+      agentId: widget.agentId,
+      customer: widget.customer,
+      welcomeMessage: widget.welcomeMessage,
+      theme: widget.theme,
+      labels: widget.labels,
+      baseUrl: widget.baseUrl,
+    );
+    if (!showCall) _chatShown = true;
+
+    Widget tab(String label, IconData icon, bool selected, VoidCallback onTap) => Expanded(
+          child: Semantics(
+            selected: selected,
+            button: true,
+            child: InkWell(
+              onTap: onTap,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: selected ? t.color : Colors.transparent, width: 2)),
+                ),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(icon, size: 18, color: selected ? t.color : Theme.of(context).hintColor),
+                  const SizedBox(width: 6),
+                  Text(label, style: TextStyle(color: selected ? t.color : Theme.of(context).hintColor)),
+                ]),
+              ),
+            ),
+          ),
+        );
+
+    // The same tree with or without tabs, so the chat keeps its connection
+    // when the call settings arrive.
+    return Column(children: [
+      if (callsOn) ...[
+        Row(children: [
+          tab(widget.chatTab, Icons.chat_bubble_outline, !showCall, () => setState(() => _onCall = false)),
+          tab(widget.callTab, Icons.phone, showCall, () => setState(() => _onCall = true)),
+        ]),
+        const Divider(height: 1),
+      ],
+      Expanded(
+        key: const ValueKey('dotclone-body'),
+        child: IndexedStack(index: showCall ? 1 : 0, children: [
+          // The chat is built (and connects) the first time its tab is shown.
+          _chatShown ? chat : const SizedBox.shrink(),
+          if (!callsOn) const SizedBox.shrink() else DotcloneCallView(
+            calls: _calls,
+            config: _config,
+            labels: widget.callLabels,
+            theme: widget.theme,
+            onStatus: widget.onCallStatus,
+          ),
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.text, required this.mine, required this.theme});
+
+  final String text;
+  final bool mine;
+  final ResolvedDotcloneTheme theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = theme.bubbleRadius;
+    final small = r < 4 ? r : 4.0;
     return Align(
       alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
       child: Container(
@@ -298,15 +457,17 @@ class _Bubble extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
         decoration: BoxDecoration(
-          color: mine ? color : scheme.surfaceContainerHighest,
+          color: mine ? theme.userBubbleColor : theme.assistantBubbleColor,
           borderRadius: BorderRadiusDirectional.only(
-            topStart: const Radius.circular(16),
-            topEnd: const Radius.circular(16),
-            bottomStart: Radius.circular(mine ? 16 : 4),
-            bottomEnd: Radius.circular(mine ? 4 : 16),
+            topStart: Radius.circular(r),
+            topEnd: Radius.circular(r),
+            bottomStart: Radius.circular(mine ? r : small),
+            bottomEnd: Radius.circular(mine ? small : r),
           ),
         ),
-        child: SelectableText(text, style: TextStyle(color: mine ? onColor : scheme.onSurface)),
+        child: SelectableText(text,
+            style: (theme.textStyle ?? const TextStyle())
+                .copyWith(color: mine ? theme.userTextColor : theme.assistantTextColor)),
       ),
     );
   }
